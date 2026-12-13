@@ -10,9 +10,11 @@ import inspect
 import json
 import os
 import sys
+from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
@@ -63,17 +65,35 @@ def tool(fn):
 
 
 @tool
-def count_facilities(city: str) -> int:
+def count_facilities(city: str) -> Annotated[CallToolResult, int]:
     """
-    Count the facilities in one city, for example "How many facilities are in Berlin?".
+    Count directory facilities by exact recorded locality. Include the scope from the
+    result when reporting the count to the user.
 
     Args:
-        city: German city name as written in Germany: "München", "Köln" (never "Munich",
-            "Cologne"). The whole name must match, so "Berlin" does not include
-            "Berlin-Mitte".
+        city: Full locality name as recorded in German, such as "München", "Köln",
+            or "Berlin-Mitte".
+
+    Returns:
+        JSON text with the requested city, the count, and a scope warning.
+        The structured result contains the integer count.
     """
 
-    return sparql.count_facilities(city)
+    count = sparql.count_facilities(city)
+    text = to_json({
+        "city": city,
+        "count": count,
+        "scope": (
+            "Counts only directory facilities whose recorded locality exactly matches "
+            "the requested locality, ignoring case. Facilities in the requested area are "
+            "excluded when none of their recorded locality labels match. Other labels can "
+            "include alternate spellings, district-qualified names, or the name of the parent city."
+        ),
+    })
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structured_content={"result": count},
+    )
 
 
 @tool

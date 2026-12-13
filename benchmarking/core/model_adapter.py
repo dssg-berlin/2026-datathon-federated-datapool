@@ -351,7 +351,7 @@ def _looks_empty(output: str) -> bool:
     if isinstance(value, dict):
         if "error" in value or value.get("status") in ("not_found", "invalid_iri", "error"):
             return True
-        for key in ("total", "total_found", "total_matches"):
+        for key in ("count", "total", "total_found", "total_matches"):
             if value.get(key) == 0:
                 return True
     return False

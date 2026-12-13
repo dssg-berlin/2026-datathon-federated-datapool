@@ -230,6 +230,7 @@ Offline, no LLM: scripted models, a fake tool runner, and a stand-in `litellm` m
 | `test_loop_stops_after_max_steps` | no final answer after `max_steps` → loop error |
 | `test_oracle_calls_the_expected_tool_with_full_iri_and_answers` | the oracle uses the full IRI from the prompt and reports empty results as "nothing found" |
 | `test_oracle_fills_required_arguments` | `any_of` expectations become concrete arguments |
+| `test_oracle_recognizes_scoped_facility_counts` (×2) | the oracle forwards the JSON result and reports no matches for a zero count |
 | `test_tool_selection_wrong_tool_and_wrong_args` | stages "wrong tool chosen" / "wrong tool arguments"; missing required argument |
 | `test_tool_selection_no_call` | no tool call fails, unless the case does not require one |
 | `test_contact_grounding_flags_invented_and_tolerates_reformatted` | invented phone/email fail; an added leading 0 is a warning; emergency numbers and postal codes pass |
@@ -329,8 +330,9 @@ the graph's triples (rdflib, not the `.rq` files).
 | `test_baseline_tools_are_listed` | none of the 19 tools in `SMOKE_ARGS` disappeared |
 | `test_every_listed_tool_has_smoke_args` | **fails when someone adds a tool without registering it in `SMOKE_ARGS`** – the prompt to add tests |
 | `test_tool_metadata_is_llm_friendly` (×19) | docstring ≥ 20 chars, valid object schema, required ⊆ properties |
+| `test_count_facilities_preserves_structured_integer` | the MCP output schema and structured result keep the integer count reported in the JSON text |
 | `test_tool_call_succeeds` (×19) | call with valid args returns no MCP error and non-empty output |
-| `test_tool_returns_valid_json_without_nan` (×21) | output parses as JSON; no bare `NaN` (`count_facilities` returns a plain number and is excluded) |
+| `test_tool_returns_valid_json_without_nan` (×19) | every tool output parses as JSON and contains no bare `NaN` |
 | `test_umlauts_are_not_escaped` | `ensure_ascii=False` works end-to-end |
 | `test_missing_required_argument_is_an_error` | error names the missing argument |
 | `test_wrong_argument_type_is_an_error` | wrong type rejected |
@@ -361,7 +363,8 @@ the server is switched to for one call).
 |---|---|
 | `test_every_feature_has_two_e2e_tests` | **fails when a tool or prompt has fewer than two `test_e2e_<feature>_…` tests** |
 | `test_e2e_count_facilities_matches_graph` | `count_facilities(Berlin)` == facilities whose address is in Berlin in the graph |
-| `test_e2e_count_facilities_is_case_insensitive_and_exact` | BERLIN, berlin-mitte, Atlantis: counts equal the graph's; Berlin-Mitte is not part of Berlin |
+| `test_e2e_count_facilities_is_case_insensitive_and_exact` | BERLIN, berlin-mitte, and Atlantis: counts match the graph's counts by recorded locality |
+| `test_e2e_count_facilities_reports_scope_for_each_locality` (×3) | Berlin and Berlin-Mitte each return one match and Mitte returns zero, with a scope warning in every result |
 | `test_e2e_search_facilities_returns_exactly_the_city_facilities` | IRIs == the graph's Berlin facilities, none twice |
 | `test_e2e_search_facilities_fields_come_from_the_graph` | Berlin-Mitte: name, street, postal code, city, phone, email, homepage == the graph's values |
 | `test_e2e_get_facility_details_partial_name_finds_every_match` | `BERATUNG` finds exactly the facilities whose name contains "beratung" |

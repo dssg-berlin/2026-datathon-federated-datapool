@@ -130,16 +130,18 @@ def test_every_feature_has_two_e2e_tests():
 
 def test_e2e_count_facilities_matches_graph(graph):
     expected = len(facilities_in_city(graph, "Berlin"))
-    is_error, text = mcp_call_once("count_facilities", {"city": "Berlin"})
-    assert not is_error and int(text) == expected > 0, (
-        f"count_facilities(Berlin) returned {text!r}, the graph has {expected} facilities "
+    result = call_json("count_facilities", {"city": "Berlin"})
+    assert result["count"] == expected > 0, (
+        f"count_facilities(Berlin) returned {result!r}, the graph has {expected} facilities "
         "with an address in Berlin"
     )
 
 
 def test_e2e_count_facilities_is_case_insensitive_and_exact(graph):
-    counts = {city: int(mcp_call("count_facilities", {"city": city})[1])
-              for city in ["BERLIN", "berlin-mitte", "Atlantis"]}
+    counts = {
+        city: call_json("count_facilities", {"city": city})["count"]
+        for city in ["BERLIN", "berlin-mitte", "Atlantis"]
+    }
     expected = {
         "BERLIN": len(facilities_in_city(graph, "Berlin")),
         "berlin-mitte": len(facilities_in_city(graph, "Berlin-Mitte")),
@@ -147,8 +149,27 @@ def test_e2e_count_facilities_is_case_insensitive_and_exact(graph):
     }
     assert counts == expected, (
         f"count_facilities per city {counts}, expected {expected} "
-        "(case-insensitive, exact city: Berlin-Mitte is not part of Berlin)"
+        "(case-insensitive locality labels: Berlin and Berlin-Mitte match separately)"
     )
+
+
+@pytest.mark.parametrize("city, expected", [("Berlin", 1), ("Berlin-Mitte", 1), ("Mitte", 0)])
+def test_e2e_count_facilities_reports_scope_for_each_locality(city, expected):
+    with serving("""
+        <urn:berlin> a org:OrganizationalUnit ; schema:address [
+            a schema:PostalAddress ; schema:addressLocality "Berlin"
+        ] .
+        <urn:mitte> a org:OrganizationalUnit ; schema:address [
+            a schema:PostalAddress ; schema:addressLocality "Berlin-Mitte"
+        ] .
+    """):
+        result = call_json("count_facilities", {"city": city}, once=False)
+
+    assert isinstance(result, dict), f"expected a count with scope, got {result!r}"
+    assert result["city"] == city and result["count"] == expected, result
+    assert "exactly matches" in result["scope"], result
+    assert "district-qualified names" in result["scope"] and "excluded" in result["scope"], result
+    assert "parent city" in result["scope"], result
 
 
 # ---- search_facilities -----------------------------------------------------------
@@ -314,7 +335,7 @@ def test_e2e_generate_statistics_dataset_sizes_match_graph(graph):
 def test_e2e_generate_statistics_city_counts_agree_with_count_facilities():
     by_city = call_json("generate_statistics")["facilities_by_city"]
     assert by_city, "facilities_by_city is empty"
-    counts = {city: int(mcp_call_once("count_facilities", {"city": city})[1]) for city in by_city}
+    counts = {city: call_json("count_facilities", {"city": city})["count"] for city in by_city}
     assert counts == by_city, "facilities_by_city disagrees with count_facilities"
 
 

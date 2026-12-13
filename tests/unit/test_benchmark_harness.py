@@ -177,6 +177,15 @@ def test_oracle_fills_required_arguments():
                             "find_social_help", SCHEMA) == {"need": "debt"}
 
 
+@pytest.mark.parametrize("count", [0, 1])
+def test_oracle_recognizes_scoped_facility_counts(count):
+    c = case(expect_tool="count_facilities", expect_args={"city": "Berlin"})
+    payload = json.dumps({"city": "Berlin", "count": count, "scope": "Exact locality match"})
+    result = run(OracleChatModel(c, {}), FakeRunner({"count_facilities": payload}), c)
+    assert payload in result.final_answer, result.final_answer
+    assert result.final_answer.startswith("Nothing matching was found") == (count == 0), result.final_answer
+
+
 # ---- evaluators ----------------------------------------------------------------------
 
 def graded(model_calls_and_answer, the_case, outputs):

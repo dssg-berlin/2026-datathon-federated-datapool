@@ -14,7 +14,7 @@ import urllib.error
 
 import pytest
 
-from tests.helpers import mcp_call, mcp_call_once, mcp_list_tools
+from tests.helpers import _mcp_session, mcp_call, mcp_call_once, mcp_list_tools
 from conftest import ROOT
 
 # tool name -> valid arguments for a smoke call
@@ -39,7 +39,6 @@ SMOKE_ARGS = {
     "explain_provenance": {"facility": "https://civic-data.de/federated-directory#org-00416a783a9b"},
     "list_sources": {},
 }
-JSON_TOOLS = [t for t in SMOKE_ARGS if t != "count_facilities"]
 
 
 @pytest.fixture(scope="module")
@@ -81,6 +80,19 @@ def test_tool_metadata_is_llm_friendly(tools, tool):
     )
 
 
+def test_count_facilities_preserves_structured_integer(tools):
+    schema = tools["count_facilities"].output_schema
+    assert schema["properties"]["result"]["type"] == "integer", schema
+
+    async def call_count(session):
+        return await session.call_tool("count_facilities", {"city": "Berlin"})
+
+    result = _mcp_session(call_count)
+    assert not result.is_error, result
+    count = result.structured_content["result"]
+    assert type(count) is int and count == json.loads(result.content[0].text)["count"], result
+
+
 @pytest.mark.parametrize("tool", sorted(SMOKE_ARGS))
 def test_tool_call_succeeds(tool):
     is_error, text = mcp_call_once(tool, SMOKE_ARGS[tool])
@@ -88,7 +100,7 @@ def test_tool_call_succeeds(tool):
     assert text.strip(), f"call {tool}({SMOKE_ARGS[tool]}) returned empty output"
 
 
-@pytest.mark.parametrize("tool", JSON_TOOLS)
+@pytest.mark.parametrize("tool", sorted(SMOKE_ARGS))
 def test_tool_returns_valid_json_without_nan(tool):
     _, text = mcp_call_once(tool, SMOKE_ARGS[tool])
     try:
