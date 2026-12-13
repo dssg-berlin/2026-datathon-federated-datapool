@@ -76,7 +76,7 @@ def test_mcp_count_facilities_returns_reference_count(client):
     is_error, text = mcp_call_once("count_facilities", {"city": "Berlin"})
     assert not is_error, f"count_facilities returned an MCP error: {text[:300]}"
     expected = expected_city_count(client, "Berlin")
-    assert text.strip() == str(expected), (
+    assert json.loads(text)["count"] == expected, (
         f"count_facilities('Berlin') returned {text!r}, expected {expected}"
     )
 
@@ -320,7 +320,10 @@ def test_mcp_tool_returns_client_result(client, tool):
     arguments, method, args = MCP_CASES[tool]
     is_error, text = mcp_call_once(tool, arguments)
     assert not is_error, f"{tool}({arguments}) returned an MCP error: {text[:300]}"
-    assert json.loads(text) == getattr(client, method)(*args), (
+    result = json.loads(text)
+    if tool == "count_facilities":
+        result = result["count"]
+    assert result == getattr(client, method)(*args), (
         f"{tool}({arguments}) over MCP differs from SparqlClient.{method}{args}"
     )
 

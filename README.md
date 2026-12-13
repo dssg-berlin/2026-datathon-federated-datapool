@@ -59,7 +59,7 @@ Tools never build query strings themselves. User input only reaches a query thro
 
 | Tool | What it returns | Example question |
 |---|---|---|
-| `count_facilities(city)` | Number of facilities in a city | "How many facilities are in Berlin?" |
+| `count_facilities(city)` | JSON text with `city`, exact locality `count`, and `scope`. MCP `structuredContent.result` is the integer count. | "How many facilities are in Berlin?" |
 | `search_facilities(city)` | Facilities in a city with address and contact data | "List the facilities in Berlin with their contact info" |
 | `get_facility_details(name)` | Details, address and provider of facilities whose name contains `name`. To compare two facilities, the assistant calls it once per name | "Tell me about the facility Drehscheibe", "Compare Drehscheibe and Metropolitankapitel" |
 | `find_social_help(need, limit, postal_code_prefix)` | Offers for a need (debt, housing, family, elderly, addiction, migration) with address and contacts; missing contacts are reported as not on record | "Ich habe Schulden, wo bekomme ich Hilfe?" |
