@@ -251,6 +251,65 @@ def test_e2e_find_social_help_postal_prefix_and_unknown_need():
     assert "error" in unknown and unknown["valid_needs"] == list(HELP_NEEDS), unknown
 
 
+def test_e2e_find_social_help_name_candidates_are_local_and_attributed():
+    with serving("""
+        cdf:east a schema:PostalAddress ; schema:postalCode "12681" .
+        cdf:west a schema:PostalAddress ; schema:postalCode "10557" .
+        cdf:a a org:OrganizationalUnit ; schema:name "Migrationsberatung A" ; schema:address cdf:east .
+        cdf:b a org:OrganizationalUnit ; schema:name "Migrationsberatung B" ; schema:address cdf:east ;
+            schema:telephone "030 123" ; schema:email "info@example.org" .
+        cdf:c a org:OrganizationalUnit ; schema:name "Migrationsberatung C" ; schema:address cdf:west .
+        cdf:offer a schema:Service ; schema:name "Migrationsberatung" ; schema:provider cdf:c .
+    """):
+        result = call_json("find_social_help", {"need": "migration", "postal_code_prefix": "12681",
+                                                "limit": 1}, once=False)
+    assert result["total_matches"] == 2 and result["showing"] == 1
+    candidate, = result["results"]
+    assert candidate["match_source"] == "facility_name"
+    assert candidate["iri"] == CDF + "b" and candidate["facility"] == "Migrationsberatung B"
+    assert candidate["telephone"] == "030 123" and candidate["email"] == "info@example.org"
+    assert "service" not in candidate and "category" not in candidate
+
+
+def test_e2e_find_social_help_distinguishes_facility_evidence():
+    with serving("""
+        cdf:local a schema:PostalAddress ; schema:postalCode "06773" .
+        cdf:a a org:OrganizationalUnit ; schema:name "Suchthilfe" ; schema:address cdf:local ;
+            schema:description "Beratung für Angehörige" ; schema:telephone "0123" .
+        cdf:b a org:OrganizationalUnit ; schema:name "Beratungsstelle für Abhängigkeitserkrankungen" ;
+            schema:category "Krankenhaus/ -abteilung" ;
+            schema:availableService "Paartherapie, Ambulante Beratung / Sucht- und Drogenberatung, Nachsorge" ;
+            schema:address cdf:local .
+        cdf:c a org:OrganizationalUnit ; schema:name "JVA" ; schema:address cdf:local ;
+            schema:availableService "Suchtberatung im Justizvollzug" .
+        cdf:d a org:OrganizationalUnit ; schema:name "Kontaktbüro" ; schema:address cdf:local ;
+            schema:description "Verweist an die Suchtberatung" .
+    """):
+        result = call_json("find_social_help", {"need": "addiction", "postal_code_prefix": "06773"},
+                           once=False)
+    listed, lead = result["results"]
+    assert listed["match_source"] == "available_service" and listed["iri"] == CDF + "b"
+    assert listed["service_description"] == "Ambulante Beratung / Sucht- und Drogenberatung"
+    assert listed["facility_category"] == "Krankenhaus/ -abteilung"
+    assert lead["match_source"] == "facility_name" and lead["iri"] == CDF + "a"
+    assert lead["description"] == "Beratung für Angehörige"
+
+
+def test_e2e_find_social_help_keeps_existing_service_without_phone():
+    with serving("""
+        cdf:a a schema:PostalAddress ; schema:postalCode "12681" .
+        cdf:office a org:OrganizationalUnit ; schema:name "Office" ; schema:address cdf:a .
+        cdf:offer a schema:Service ; schema:name "Familienberatung" ; schema:provider cdf:office .
+        cdf:other a org:OrganizationalUnit ; schema:name "Familienhilfe" ; schema:address cdf:a ;
+            schema:telephone "0123" .
+    """):
+        result = call_json("find_social_help", {"need": "family", "postal_code_prefix": "12681"},
+                           once=False)
+    assert result["total_matches"] == 1
+    assert result["results"][0]["service"] == "Familienberatung"
+    assert result["results"][0]["facility"] == "Office"
+
+
 # ---- data_quality_report ---------------------------------------------------------
 
 def graph_origins(graph):

@@ -1,0 +1,33 @@
+# Look up facilities by name or a specific entry in their list of available services.
+# Params: {{terms}} (fixed name regex), {{offer}} (fixed list item or empty), {{prefix}} (empty for coverage)
+# Used by: SparqlClient.help_facilities -> MCP tool find_social_help and benchmarking.help_coverage
+PREFIX schema: <http://schema.org/>
+PREFIX org: <http://www.w3.org/ns/org#>
+
+SELECT ?facility ?name ?postal_code ?street ?city
+       (MAX(?match) AS ?listed_offer)
+       (GROUP_CONCAT(DISTINCT STR(?category); separator="; ") AS ?facility_category)
+       (SAMPLE(?description_) AS ?description)
+       (SAMPLE(?available) AS ?services)
+       (GROUP_CONCAT(DISTINCT STR(?phone); separator="; ") AS ?telephone)
+       (GROUP_CONCAT(DISTINCT STR(?mail); separator="; ") AS ?email)
+WHERE {
+    ?facility a org:OrganizationalUnit ;
+              schema:name ?name ;
+              schema:address ?address .
+    ?address a schema:PostalAddress ; schema:postalCode ?postal_code .
+    FILTER(STRSTARTS(STR(?postal_code), "{{prefix}}"))
+    FILTER(REGEX(STR(?postal_code), "^[0-9]{5}$"))
+    OPTIONAL { ?facility schema:availableService ?available }
+    BIND(IF("{{offer}}" != "" && REGEX(COALESCE(STR(?available), ""), "(^|, *){{offer}}(,|$)", "i"),
+            "{{offer}}", "") AS ?match)
+    FILTER(?match != "" || REGEX(REPLACE(LCASE(STR(?name)), "ß", "ss"), "{{terms}}"))
+    OPTIONAL { ?facility schema:description ?description_ }
+    OPTIONAL { ?facility schema:category ?category }
+    OPTIONAL { ?address schema:streetAddress ?street }
+    OPTIONAL { ?address schema:addressLocality ?city }
+    OPTIONAL { ?facility schema:telephone ?phone }
+    OPTIONAL { ?facility schema:email ?mail }
+}
+GROUP BY ?facility ?name ?postal_code ?street ?city
+ORDER BY ?facility ?postal_code ?street ?city ?name

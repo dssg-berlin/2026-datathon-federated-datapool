@@ -63,6 +63,18 @@
     "expect_args": {"need": "addiction"}
   },
   {
+    "id": "find-help-migration-postcode",
+    "prompt": "Ich suche Migrationsberatung genau im Postleitzahlgebiet 12681. Welche Anlaufstellen gibt es dort? Sag bitte dazu, wenn du nur vom Namen auf das Angebot schließt.",
+    "expect_tool": "find_social_help",
+    "expect_args": {"need": "migration", "postal_code_prefix": "12681"}
+  },
+  {
+    "id": "find-help-care-postcode",
+    "prompt": "Which home nursing contacts for older people are listed in postcode 36103 itself? Please distinguish possible contacts from listed services.",
+    "expect_tool": "find_social_help",
+    "expect_args": {"need": "elderly", "postal_code_prefix": "36103"}
+  },
+  {
     "id": "duplicates",
     "prompt": "Are there any exact duplicate rows in the directory datasets?",
     "expect_tool": "detect_duplicates",

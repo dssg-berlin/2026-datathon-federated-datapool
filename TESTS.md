@@ -146,6 +146,18 @@ on the data source. `test_fix_first_sparql.py` runs the real
 | `test_load_query_without_required_param_raises` | a missing placeholder value raises `ValueError` naming the parameter |
 | `test_query_files_follow_naming_convention` (×1 per `.rq` file) | name matches `<action>_<entity>[_by_<param>][_per_<group>].rq`; every `{{param}}` is named after `_by_`; `_per_` queries use `GROUP BY`; `# Params:` and `# Used by:` header present |
 
+### `test_find_help.py` – local help search
+
+| Test | Checks |
+|---|---|
+| `test_each_need_has_a_facility_pattern` | Every supported need has a name search. |
+| `test_local_name_candidates` | Each need matches a relevant name and rejects a misleading one. Leading zeros in postal prefixes survive. |
+| `test_facility_description_is_evidence_but_does_not_trigger_a_match` | Facility descriptions provide short supporting excerpts. A referral in free text cannot trigger a match. |
+| `test_listed_offer_is_need_specific_and_must_be_a_whole_list_item` | An explicit outpatient offer matches only addiction queries. A restricted offer with a longer label is excluded. |
+| `test_name_search_counts_facilities_with_multiple_addresses_once` | Only addresses in the requested area qualify. A facility with two matching addresses counts once. |
+| `test_no_name_search_without_valid_prefix` | An empty or invalid prefix never triggers another query. |
+| `test_coverage_counts_only_empty_postcodes` | Repeated offers count once, and a name match cannot supply a phone for an existing offer. |
+
 ### `test_nearby.py` – `find_nearby` and `get_awo_details`
 
 Offline. Edge cases run on a small Turtle snippet (origin at postal code 99991, facilities at
@@ -368,6 +380,9 @@ the server is switched to for one call).
 | `test_e2e_get_facility_details_includes_address_and_provider` | Drehscheibe: address and provider (IRI, name, homepage) == the graph's links |
 | `test_e2e_find_social_help_matches_the_need_with_phones_first` | addiction: `total_matches` == the graph's services matching the need's terms; every result on topic; phone numbers first |
 | `test_e2e_find_social_help_postal_prefix_and_unknown_need` | prefix 109 narrows the debt results and every result starts with 109; "pizza" returns the valid needs |
+| `test_e2e_find_social_help_name_candidates_are_local_and_attributed` | A service outside the area allows local name matches, with their own contacts, IRI and no inferred service. |
+| `test_e2e_find_social_help_distinguishes_facility_evidence` | Distinguish a listed counselling offer from a name match in the same postcode and rank the listed offer first. |
+| `test_e2e_find_social_help_keeps_existing_service_without_phone` | A phone on a different facility never displaces an existing service. |
 | `test_e2e_data_quality_report_overview_counts_every_facility_once` | `total_facilities` and the organisation count == the graph's; each organisation's facility count == the graph's (provider name, else source website, else unknown); largest first |
 | `test_e2e_data_quality_report_one_organisation_matches_graph_and_unknown_name_errors` | the largest organisation: facility count and missing phone/email == the graph's; draft starts with its name; an unknown name returns `known_organisations` |
 | `test_e2e_generate_statistics_dataset_sizes_match_graph` | dataset sizes == entities per RDF class in the graph |
@@ -426,6 +441,8 @@ in Python).
 |---|---|
 | `test_count_matches_independent_query` (×3) | Berlin, München, Köln: `count_facilities` == count from the reference query (and > 0) |
 | `test_city_match_is_case_insensitive` | Berlin/berlin/BERLIN give the same count |
+| `test_migration_help_matches_local_facilities` | Check migration candidates in 12681 against the facility IDs returned by the postcode tool. |
+| `test_help_evidence_agrees_with_entity_card` | Compare home nursing in 18437 and addiction counselling in 06773 with the full facility records. |
 | `test_unknown_city_returns_zero` | unknown city → 0 |
 | `test_query_injection_does_not_widen_match` | a city containing `") or true or ("` returns 0: the input stays inside the literal |
 | `test_mcp_count_facilities_returns_reference_count` | MCP call `count_facilities(Berlin)` == reference count |
@@ -492,6 +509,7 @@ tool call is scored.
 | `search_facilities` | `search-facilities-berlin`, `search-facilities-koeln-german` | German, asks for a list with contacts (list, not count) |
 | `get_facility_details` | `facility-details`, `facility-details-who-runs-it`, `compare`, `compare-side-by-side` | quoted name in a casual question about the provider; comparing two facilities starts with a lookup of the first |
 | `find_social_help` | `find-help-debt`, `find-help-addiction-english` | need stated indirectly in English ("alcohol problem" → `addiction`) |
+| `find_social_help` | `find-help-migration-postcode`, `find-help-care-postcode` | choose the need and exact postal code for migration advice and home nursing |
 | `data_quality_report` | `quality-report-overview`, `quality-report-caritas` | German request for a report on one organisation (`organisation: caritas`) |
 | `detect_duplicates` | `duplicates`, `duplicates-before-publishing` | "entered twice" instead of "duplicate" |
 | `check_completeness` | `completeness`, `completeness-missing-phone-german` | German question about one column (phone) |

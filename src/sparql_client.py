@@ -175,6 +175,45 @@ HELP_NEEDS = {
     "migration": ["migration", "zugewandert", "flucht"],
 }
 
+# A facility name is weaker evidence than a service record. Use specific German
+# phrases here: "Kinder" alone would send families to almost every kindergarten.
+# Only these fixed patterns are passed to SPARQL REGEX, never user input.
+HELP_FACILITY_PATTERNS = {
+    "debt": (
+        "schuldner(innen)?(beratung|hilfe|[- ]+und (verbraucher)?insolvenzberatung)"
+        "|insolvenzberatung|schuldenberatung"
+    ),
+    "housing": (
+        "wohnungs(losen|notfall|not)hilfe|wohnungslosenberatung|obdachlosenhilfe"
+        "|notübernachtung|notunterkunft für (wohnungslose|obdachlose)"
+    ),
+    "family": (
+        "familienberatung|erziehungsberatung|familienhilfe"
+        "|familien- (und|u[.]?) lebens(beratung|fragen)"
+    ),
+    "elderly": (
+        "seniorenberatung|altenhilfe|seniorenhilfe|sozialstation"
+        "|ambulante[rs]? pflegedienst|ambulante pflege|hauskrankenpflege"
+        "|seniorenbüro|pflegeberatung"
+    ),
+    "addiction": "suchtberatung|suchthilfe|drogenberatung|drogenhilfe",
+    "migration": (
+        "migrationsberatung|migrationssozialdienst|migrationsdienst"
+        "|flüchtlings(- und |-/)integrationsberatung"
+        "|flüchtlingsberatung|asylberatung|beratung für (geflüchtete|migranten)"
+    ),
+}
+
+# This directory uses a comma-separated list of offers on some facilities.
+# Match a specific entry, not e.g. prevention at work or prison-only counselling.
+HELP_LISTED_OFFERS = {"addiction": "Ambulante Beratung / Sucht- und Drogenberatung"}
+
+
+def help_excerpt(value: str | None) -> str | None:
+    """Keep the MCP response short. The full text is available via get_entity_card."""
+    text = " ".join((value or "").split())
+    return text[:240] + "…" if len(text) > 240 else text or None
+
 
 # ---- Entity cards and linked search (get_entity_card, search_service_candidates,
 # search_directory). Ported from the datathon "directory-search" contribution, which
@@ -807,6 +846,9 @@ class SparqlClient:
         if prefix:
             found = [row for row in found if (row["postal_code"] or "").startswith(prefix)]
 
+        if not found and re.fullmatch("[0-9]{1,5}", prefix):
+            return self._help_by_facility(need, prefix, limit)
+
         # Entries with a phone number first: a person in need can act on those.
         found.sort(key=lambda row: row["telephone"] is None)
 
@@ -824,6 +866,46 @@ class SparqlClient:
                     "city": row["city"],
                     "telephone": row["telephone"],
                     "email": row["email"],
+                }
+                for row in found[:limit]
+            ],
+        }
+
+    def help_facilities(self, need: str, prefix: str) -> list[dict]:
+        """Raw local candidates. The coverage report uses an empty prefix for all areas."""
+        return self.select(
+            "list_help_facilities_by_terms_and_offer_and_prefix",
+            terms=HELP_FACILITY_PATTERNS[need],
+            offer=HELP_LISTED_OFFERS.get(need, ""),
+            prefix=prefix,
+        )
+
+    def _help_by_facility(self, need: str, prefix: str, limit: int) -> dict:
+        """Identify evidence per facility. One postcode may contain both kinds of match."""
+        # A facility can have several names or addresses. Keep the first matching
+        # row in query order so the address stays intact and each IRI counts once.
+        by_iri = {}
+        for row in self.help_facilities(need, prefix):
+            by_iri.setdefault(row["facility"], row)
+        found = list(by_iri.values())
+        found.sort(key=lambda row: (not row["listed_offer"], present(row["telephone"]) is None))
+        return {
+            "need": need,
+            "total_matches": len(found),
+            "showing": min(limit, len(found)),
+            "results": [
+                {
+                    "match_source": "available_service" if row["listed_offer"] else "facility_name",
+                    "facility_category": present(row["facility_category"]),
+                    "service_description": row["listed_offer"] or help_excerpt(row["services"]),
+                    "description": help_excerpt(row["description"]),
+                    "iri": row["facility"],
+                    "facility": row["name"],
+                    "street": row["street"],
+                    "postal_code": row["postal_code"],
+                    "city": row["city"],
+                    "telephone": present(row["telephone"]),
+                    "email": present(row["email"]),
                 }
                 for row in found[:limit]
             ],
