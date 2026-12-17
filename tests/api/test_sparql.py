@@ -56,6 +56,33 @@ def test_count_matches_independent_query(client, city):
     )
 
 
+def test_migration_help_matches_local_facilities(client):
+    # A service record may supersede the name fallback on a future harvest.
+    result = client.find_help("migration", postal_code_prefix="12681", limit=10)
+    if any("service" in r for r in result["results"]):
+        pytest.skip("12681 now has structured migration offers")
+    local = {r["iri"] for r in client.search_by_postal_code("12681")}
+    assert result["results"]
+    for item in result["results"]:
+        assert item["match_source"] == "facility_name"
+        assert item["iri"] in local
+        assert item["postal_code"] == "12681"
+
+
+@pytest.mark.parametrize("need,postcode,field,phrase", [
+    ("elderly", "18437", "description", "Hauskrankenpflege"),
+    ("addiction", "06773", "service_description", "Sucht- und Drogenberatung"),
+])
+def test_help_evidence_agrees_with_entity_card(client, need, postcode, field, phrase):
+    result = client.find_help(need, postal_code_prefix=postcode)
+    if any("service" in r for r in result["results"]):
+        pytest.skip(f"{postcode} now has linked service records")
+    matches = [r for r in result["results"] if phrase in (r[field] or "")]
+    assert matches, f"Expected {phrase!r} in the facility evidence for {postcode}"
+    card = client.get_entity_card(matches[0]["iri"])
+    assert phrase in card["fields"][field]
+
+
 def test_city_match_is_case_insensitive(client):
     counts = {c: client.count_facilities(c) for c in ("Berlin", "berlin", "BERLIN")}
     assert len(set(counts.values())) == 1, f"case changes the count: {counts}"

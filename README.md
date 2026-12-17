@@ -62,7 +62,7 @@ Tools never build query strings themselves. User input only reaches a query thro
 | `count_facilities(city)` | Number of facilities in a city | "How many facilities are in Berlin?" |
 | `search_facilities(city)` | Facilities in a city with address and contact data | "List the facilities in Berlin with their contact info" |
 | `get_facility_details(name)` | Details, address and provider of facilities whose name contains `name`. To compare two facilities, the assistant calls it once per name | "Tell me about the facility Drehscheibe", "Compare Drehscheibe and Metropolitankapitel" |
-| `find_social_help(need, limit, postal_code_prefix)` | Offers for a need (debt, housing, family, elderly, addiction, migration) with address and contacts; missing contacts are reported as not on record | "Ich habe Schulden, wo bekomme ich Hilfe?" |
+| `find_social_help(need, limit, postal_code_prefix)` | Offers for debt, housing, family, old age, addiction or migration. If a postcode search finds no linked offers, the tool checks local facility records. | "Ich suche Migrationsberatung im Postleitzahlgebiet 12681." |
 | `data_quality_report(organisation)` | Data quality scorecard per organisation (fill rate of phone, email, website, hours, category, address), what to improve, and a draft message to the organisation | "How good is the Caritas data and what should they fix?" |
 | `generate_statistics()` | Dataset sizes; facilities per city, category and provider; services per category and audience; how many facilities have an address or provider | "Give me statistics about the directory" |
 | `check_completeness()` | Missing values per dataset and column | "Which columns have missing values?" |
@@ -88,6 +88,28 @@ measured in [benchmarking/snapshots](benchmarking/snapshots/README.md).
 
 Matching is case-insensitive (`GIESSEN` finds `Gießen`). City matches are **exact**, so
 `Berlin` does not include `Berlin-Mitte`. Name and service searches are substring matches.
+
+### How local help searches work
+
+`find_social_help` checks service names and categories first. If no service matches
+within a one-to-five-digit postal prefix, the tool checks facility records in that
+area. An unrestricted search still uses only linked services.
+
+Each facility result has a `match_source`. An `available_service` match means the
+facility explicitly lists *Ambulante Beratung / Sucht- und Drogenberatung* in
+`schema:availableService`. These matches come first. A `facility_name` match means
+a specific German phrase such as *Sozialstation* suggested the contact.
+
+Facility results include short excerpts from `description` and `service_description`
+where available. Check `facility_category` for context such as a hospital or
+correctional setting. Use `get_entity_card` with the returned `iri` for the full
+record. Only linked service results have `service`
+and `category` fields. Confirm availability and eligibility with the facility.
+
+Run `python -m benchmarking.help_coverage` from the repository root to compare
+exact postcode coverage with and without these candidates. It issues 12 read-only
+queries against the configured endpoint. Each need and postcode counts once,
+regardless of the number of matches. Phone counts measure recorded values only.
 
 ### Where does a value come from?
 
