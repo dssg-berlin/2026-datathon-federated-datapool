@@ -1,8 +1,10 @@
-"""find_social_help: need validation, ranking and result shape (offline, no endpoint, no rdflib)."""
+"""Offline checks for find_social_help and its postcode coverage report."""
 
 import pytest
 
-from src.sparql_client import HELP_NEEDS, SparqlClient, load_query
+from benchmarking.help_coverage import coverage
+from src.sparql_client import HELP_FACILITY_PATTERNS, HELP_NEEDS, SparqlClient, load_query
+from tests.helpers import LocalSparqlClient, load_graph
 
 
 def row(name, telephone=None, postal_code="10115"):
@@ -23,6 +25,10 @@ class StubClient(SparqlClient):
     def select(self, query_name, /, **params):
         self.seen.append((query_name, params))
         return list(self.canned)
+
+
+def test_each_need_has_a_facility_pattern():
+    assert HELP_FACILITY_PATTERNS.keys() == HELP_NEEDS.keys()
 
 
 def test_unknown_need_lists_valid_needs():
@@ -63,3 +69,85 @@ def test_injection_in_need_is_not_a_valid_need():
 def test_terms_are_escaped_in_the_query_file():
     query = load_query("list_help_services_by_terms", terms="schuldner|insolvenz")
     assert '"schuldner|insolvenz"' in query
+
+
+@pytest.mark.parametrize("need,match,unrelated", [
+    ("debt", "Schuldner- und Insolvenzberatung", "Insolvenzgericht"),
+    ("housing", "Notübernachtung für Frauen", "Betreutes Wohnen"),
+    ("family", "Erziehungs- und Familienberatung", "Kindertagesstätte Sonnenblume"),
+    ("family", "Ehe-, Familien- und Lebensberatung", "Familienzentrum mit Kindergarten"),
+    ("family", "Beratungsstelle für Ehe-, Familien- u. Lebensfragen", "Familien- und Sportfest"),
+    ("elderly", "Caritas-Sozialstation", "Tagespflege für Kinder"),
+    ("elderly", "Ambulante Pflege Mitte", "Ambulante Beratung"),
+    ("elderly", "Hauskrankenpflege", "Krankenhaus"),
+    ("addiction", "SUCHTBERATUNGSSTELLE", "Nachfolger gesucht"),
+    ("migration", "Jugendmigrationsdienst", "Museum für Migration"),
+    ("migration", "Flüchtlings-/Integrationsberatungsstelle", "Integrationskindergarten"),
+    ("migration", "Flüchtlings- und Integrationsberatung", "Integrationskurs"),
+])
+def test_local_name_candidates(need, match, unrelated):
+    client = LocalSparqlClient(load_graph(f"""
+        cdf:a a schema:PostalAddress ; schema:postalCode "01234" .
+        cdf:yes a org:OrganizationalUnit ; schema:name "{match}" ; schema:address cdf:a .
+        cdf:no a org:OrganizationalUnit ; schema:name "{unrelated}" ; schema:address cdf:a .
+    """))
+    result = client.find_help(need, postal_code_prefix=" 012 ")
+    assert [r["facility"] for r in result["results"]] == [match]
+    assert result["results"][0]["telephone"] is None
+
+
+def test_facility_description_is_evidence_but_does_not_trigger_a_match():
+    client = LocalSparqlClient(load_graph(f"""
+        cdf:a a schema:PostalAddress ; schema:postalCode "18437" .
+        cdf:office a org:OrganizationalUnit ; schema:name "Caritas-Sozialstation Stralsund" ;
+            schema:address cdf:a ; schema:description "Pflege zu Hause, Hauskrankenpflege {'x' * 500}" .
+        cdf:other a org:OrganizationalUnit ; schema:name "Beratungsstelle" ;
+            schema:address cdf:a ; schema:description "Kontakt zur Schuldnerberatung" .
+    """))
+    candidate, = client.find_help("elderly", postal_code_prefix="18437")["results"]
+    assert candidate["match_source"] == "facility_name"
+    assert "Hauskrankenpflege" in candidate["description"]
+    assert candidate["description"].endswith("…") and len(candidate["description"]) < 300
+    empty = client.find_help("debt", postal_code_prefix="18437")
+    assert empty["results"] == [] and "match_source" not in empty
+
+
+def test_listed_offer_is_need_specific_and_must_be_a_whole_list_item():
+    client = LocalSparqlClient(load_graph("""
+        cdf:a a schema:PostalAddress ; schema:postalCode "06773" .
+        cdf:office a org:OrganizationalUnit ; schema:name "Zentrum" ; schema:address cdf:a ;
+            schema:availableService "Nachsorge", "Ambulante Beratung / Sucht- und Drogenberatung" .
+        cdf:other a org:OrganizationalUnit ; schema:name "Büro" ; schema:address cdf:a ;
+            schema:availableService "Ambulante Beratung / Sucht- und Drogenberatung im Justizvollzug" .
+    """))
+    candidate, = client.find_help("addiction", postal_code_prefix="06773")["results"]
+    assert candidate["facility"] == "Zentrum" and candidate["match_source"] == "available_service"
+    assert not client.find_help("family", postal_code_prefix="06773")["results"]
+
+
+def test_name_search_counts_facilities_with_multiple_addresses_once():
+    client = LocalSparqlClient(load_graph("""
+        cdf:office a org:OrganizationalUnit ; schema:name "Migrationsberatung" ;
+            schema:address cdf:a, cdf:b, cdf:c .
+        cdf:a a schema:PostalAddress ; schema:postalCode "01234" ; schema:streetAddress "A" .
+        cdf:b a schema:PostalAddress ; schema:postalCode "12681" ; schema:streetAddress "B" .
+        cdf:c a schema:PostalAddress ; schema:postalCode "12682" ; schema:streetAddress "C" .
+    """))
+    result = client.find_help("migration", postal_code_prefix="126")
+    assert result["total_matches"] == 1
+    candidate, = result["results"]
+    assert (candidate["postal_code"], candidate["street"]) in {("12681", "B"), ("12682", "C")}
+
+
+@pytest.mark.parametrize("prefix", ["", "12A", "123456"])
+def test_no_name_search_without_valid_prefix(prefix):
+    client = StubClient([])
+    assert client.find_help("debt", postal_code_prefix=prefix)["results"] == []
+    assert len(client.seen) == 1
+
+
+def test_coverage_counts_only_empty_postcodes():
+    services = [row("a", postal_code="10115 "), row("b", postal_code="10115 "), row("c", postal_code=None)]
+    facilities = [row("d", "123"), row("e", postal_code="10116"), row("f", "456", "10117")]
+    # The phone in 10115 is unavailable because a structured service already matched.
+    assert coverage(services, facilities) == (1, 3, 0, 1)

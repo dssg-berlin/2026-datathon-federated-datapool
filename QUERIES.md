@@ -110,6 +110,7 @@ One query per file in `sparql_queries/`:
 | `_by_<param>` | the input it filters on: **must name every `{{param}}`** in the file | `by_city`, `by_name`, `by_query`, `by_city_substring` |
 | `_per_<group>` | the result is grouped (one row per group, uses `GROUP BY`) | `per_city`, `per_class`, `per_category` |
 
+Join multiple parameter names with `_and_`, as in `list_help_facilities_by_terms_and_offer_and_prefix`.
 Examples: `count_facilities_by_city` = one number, filtered by `{{city}}`.
 `count_facilities_per_city` = one count per city, no input.
 `list_duplicate_facilities` = rows, no input, no grouping in the name.
@@ -147,6 +148,7 @@ service matches are substrings (`CONTAINS`, no regex). Statistics trim values wi
 | `list_facility_quality_fields_by_city.rq` | every field the data quality ranking checks, for the facilities of a city | `records_to_fix_first` |
 | `list_services_by_query.rq` | services whose name/category/audience contains the query | none (`SparqlClient.search_services`, kept for the parity tests; the tool is `search_service_candidates`) |
 | `list_help_services_by_terms.rq` | services whose name/category matches any need term, with provider facility, address and contacts | `find_help` (tool `find_social_help`) |
+| `list_help_facilities_by_terms_and_offer_and_prefix.rq` | facilities matching a fixed name pattern or an explicit list item in `schema:availableService`, with address, contacts and supporting text | `find_social_help` when no linked service in the requested area matches |
 | `list_facility_quality_flags.rq` | every facility with filled-field flags, phone, address parts, provider name and source link | `data_quality_report` |
 | `list_duplicate_facilities.rq` | groups of facilities identical in all CSV columns except the IRI | `detect_duplicates` |
 | `list_duplicate_addresses.rq` | same for addresses | `detect_duplicates` |
@@ -171,8 +173,8 @@ service matches are substrings (`CONTAINS`, no regex). Statistics trim values wi
 | `list_service_candidates_by_query.rq` | services matching name/category/audience, with the linked facility or provider, its type, name, postal code and locality | `search_service_candidates` |
 | `list_directory_facilities_by_term.rq` | facilities where a term occurs in their own text, their address or a linked service, with every field `search_directory` filters on or summarises | `search_directory` |
 
-**Numbers and IRIs as inputs.** Placeholders may only be string literals, and the naming
-check allows one `_by_` parameter. So `list_facilities_by_bbox.rq` takes a single
+**Numbers and IRIs as inputs.** Placeholders may only be string literals.
+`list_facilities_by_bbox.rq` takes a single
 `{{bbox}}` string (`"south,west,north,east"`, built and validated by `bounding_box()` in
 Python) and splits it with `STRBEFORE`/`STRAFTER` + `xsd:double`. `get_facility_details_by_iri.rq`
 turns `{{iri}}` into an IRI with `IRI("{{iri}}")`; `SparqlClient.get_awo_details` only accepts IRIs under

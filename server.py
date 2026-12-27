@@ -125,20 +125,26 @@ def find_social_help(need: str, limit: int = 5, postal_code_prefix: str = "") ->
     Find offers for a person who needs help with debt, housing, family, old age,
     addiction or migration, each with facility, address, phone and email. Use it for
     requests such as "I have debts, where can I get help?" in any language. If the
-    person gives a postal code or a place and wants what is closest, use find_nearby.
+    person wants a specific postal area, use postal_code_prefix. For the closest
+    places by distance, use find_nearby.
     For any other topic (for example a women's shelter, disability or mental health),
     use search_directory or find_nearby with German search terms.
 
     Args:
         need: Exactly one of these English words, whatever the language of the request:
             "debt", "housing", "family", "elderly", "addiction", "migration".
-        limit: Offers to return (1-10, default 5).
+        limit: Results to return (1-10, default 5).
         postal_code_prefix: Optional start of a postal code, e.g. "10" or "10997", to
-            only return offers there.
+            only return results there.
 
     Returns:
-        JSON with total_matches and results. A null field is not on record: say so and
-        suggest contacting the organisation; never invent a phone number or an address.
+        If no linked service matched the postal area, each facility gives its match_source.
+        "available_service" means the facility lists the offer in service_description.
+        "facility_name" is a lead. Never claim an offer from the name alone. Check
+        description and service_description for evidence and facility_category for
+        restrictions. These excerpts may be incomplete. Use get_entity_card(iri)
+        before claiming a service is absent. Confirm eligibility with the facility.
+        A null contact is not on record. Say so and never invent contact data.
         Keep the German names and addresses unchanged.
     """
 
@@ -473,6 +479,7 @@ SEARCH_TERM_HINTS = """
 - Debt: "Schuldner"
 - Children, youth, families: "Jugend, Kinder, Familie, Eltern"
 - Older people and care: "Senior, Pflege"
+  For home nursing, also try "Sozialstation" if the first search finds no suitable option.
 - Disability or mental health: "Behinder, psych, Eingliederung"
 - Migration and integration: "Migration"
 - Unemployment and training: "erwerbslos, arbeitslos, Ausbildung"

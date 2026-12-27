@@ -34,7 +34,12 @@ def test_query_files_follow_naming_convention(path):
     )
     params = set(re.findall(r"\{\{(\w+)\}\}", text))
     by = match.group(3) or ""
-    for param in params:
+    if len(params) > 1:
+        assert sorted(by.split("_and_")) == sorted(params), (
+            f"{path.name} must list each parameter after _by_, separated by _and_: {params}"
+        )
+    elif params:
+        param, = params
         assert by.startswith(param), f"{path.name} takes {{{{{param}}}}} but its name has no _by_{param}"
     if not params:
         assert not by, f"{path.name} is named _by_{by} but takes no parameter"
